@@ -14,9 +14,11 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import * as Print from 'expo-print';
+import * as ImageManipulator from 'expo-image-manipulator';
+import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { leereMeldung, fehlendeFelder, pdfHtml, dateiname, MAX_FOTOS, ANZAHL_WARUM, ANZAHL_AKTIONEN } from './src/bericht';
+import { leereMeldung, fehlendeFelder, dateiname, MAX_FOTOS, ANZAHL_WARUM, ANZAHL_AKTIONEN } from './src/bericht';
+import { baueBerichtPdf } from './src/pdf';
 
 function Feld({ titel, hinweis, wert, onChange, mehrzeilig, pflicht, klein }) {
   return (
@@ -51,11 +53,7 @@ export default function App() {
       aktionen: alt.aktionen.map((a, k) => (k === i ? { ...a, [feld]: text } : a)),
     }));
 
-  async function foto(quelle) {
-    if (m.fotos.length >= MAX_FOTOS) {
-      Alert.alert('Zwei Fotos sind genug', 'Entferne zuerst ein Foto, wenn du ein anderes möchtest.');
-      return;
-    }
+  async function foto(quelle, platz) {
     try {
       let erlaubnis;
       if (quelle === 'kamera') {
@@ -67,24 +65,34 @@ export default function App() {
         Alert.alert('Keine Erlaubnis', 'Bitte erlaube der App den Zugriff in den Handy-Einstellungen.');
         return;
       }
-      const optionen = { mediaTypes: ['images'], quality: 0.5, base64: true };
+      const optionen = { mediaTypes: ['images'], quality: 0.8 };
       const res =
         quelle === 'kamera'
           ? await ImagePicker.launchCameraAsync(optionen)
           : await ImagePicker.launchImageLibraryAsync(optionen);
       if (res.canceled || !res.assets || !res.assets[0]) return;
-      const a = res.assets[0];
-      if (!a.base64) {
+      // Foto richtig drehen, verkleinern und als JPEG speichern
+      const klein = await ImageManipulator.manipulateAsync(res.assets[0].uri, [{ resize: { width: 1400 } }], {
+        compress: 0.7,
+        format: 'jpeg',
+        base64: true,
+      });
+      if (!klein.base64) {
         Alert.alert('Foto nicht lesbar', 'Bitte versuche es noch einmal.');
         return;
       }
-      setM((alt) => ({ ...alt, fotos: [...alt.fotos, `data:image/jpeg;base64,${a.base64}`].slice(0, MAX_FOTOS) }));
+      setM((alt) => {
+        const fotos = [...alt.fotos];
+        while (fotos.length < MAX_FOTOS) fotos.push('');
+        fotos[platz] = `data:image/jpeg;base64,${klein.base64}`;
+        return { ...alt, fotos };
+      });
     } catch (e) {
       Alert.alert('Foto hat nicht geklappt', String((e && e.message) || e));
     }
   }
 
-  async function pdfErstellen(aktion) {
+  async function pdfErstellen() {
     const fehlt = fehlendeFelder(m);
     if (fehlt.length) {
       Alert.alert('Bitte noch ausfüllen', fehlt.join('\n'));
@@ -92,19 +100,18 @@ export default function App() {
     }
     setBusy(true);
     try {
-      if (aktion === 'drucken') {
-        await Print.printAsync({ html: pdfHtml(m), width: 595, height: 842 });
+      const { bytes } = await baueBerichtPdf(m);
+      const datei = new File(Paths.cache, `${dateiname(m)}.pdf`);
+      datei.create({ overwrite: true });
+      datei.write(bytes);
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert('Teilen geht nicht', 'Auf diesem Handy kann nichts geteilt werden.');
       } else {
-        const { uri } = await Print.printToFileAsync({ html: pdfHtml(m), width: 595, height: 842 });
-        if (!(await Sharing.isAvailableAsync())) {
-          Alert.alert('Teilen geht nicht', 'Auf diesem Handy kann nichts geteilt werden.');
-        } else {
-          await Sharing.shareAsync(uri, {
-            mimeType: 'application/pdf',
-            dialogTitle: dateiname(m),
-            UTI: 'com.adobe.pdf',
-          });
-        }
+        await Sharing.shareAsync(datei.uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: dateiname(m),
+          UTI: 'com.adobe.pdf',
+        });
       }
     } catch (e) {
       Alert.alert('PDF hat nicht geklappt', String((e && e.message) || e));
@@ -148,26 +155,38 @@ export default function App() {
               pflicht
             />
 
-            <Text style={styles.titel}>Fotos (bis zu {MAX_FOTOS})</Text>
-            {m.fotos.map((uri, i) => (
-              <View key={i}>
-                <Image source={{ uri }} style={styles.foto} resizeMode="contain" />
-                <Pressable
-                  style={styles.knopfGrau}
-                  onPress={() => setM((alt) => ({ ...alt, fotos: alt.fotos.filter((_, k) => k !== i) }))}
-                >
-                  <Text style={styles.knopfGrauText}>Foto {i + 1} entfernen</Text>
-                </Pressable>
+            <Text style={styles.titel}>Fotos (2 Plätze)</Text>
+            {Array.from({ length: MAX_FOTOS }, (_, i) => (
+              <View key={i} style={styles.fotoPlatz}>
+                <Text style={styles.fotoTitel}>Foto {i + 1}</Text>
+                {m.fotos[i] ? (
+                  <View>
+                    <Image source={{ uri: m.fotos[i] }} style={styles.foto} resizeMode="contain" />
+                    <Pressable
+                      style={styles.knopfGrau}
+                      onPress={() =>
+                        setM((alt) => {
+                          const fotos = [...alt.fotos];
+                          fotos[i] = '';
+                          return { ...alt, fotos };
+                        })
+                      }
+                    >
+                      <Text style={styles.knopfGrauText}>Foto {i + 1} entfernen</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <View style={styles.reihe}>
+                    <Pressable style={[styles.knopfGelb, { flex: 1 }]} onPress={() => foto('kamera', i)}>
+                      <Text style={styles.knopfText}>📷 Foto machen</Text>
+                    </Pressable>
+                    <Pressable style={[styles.knopfGelb, { flex: 1 }]} onPress={() => foto('galerie', i)}>
+                      <Text style={styles.knopfText}>🖼️ Aus Galerie</Text>
+                    </Pressable>
+                  </View>
+                )}
               </View>
             ))}
-            <View style={styles.reihe}>
-              <Pressable style={[styles.knopfGelb, { flex: 1 }]} onPress={() => foto('kamera')}>
-                <Text style={styles.knopfText}>📷 Foto machen</Text>
-              </Pressable>
-              <Pressable style={[styles.knopfGelb, { flex: 1 }]} onPress={() => foto('galerie')}>
-                <Text style={styles.knopfText}>🖼️ Aus Galerie</Text>
-              </Pressable>
-            </View>
 
             <Feld
               titel="Kurzfristige Maßnahmen"
@@ -214,11 +233,8 @@ export default function App() {
 
             <Feld titel="Genehmigt von" wert={m.genehmigt} onChange={setze('genehmigt')} />
 
-            <Pressable style={[styles.knopfGruen, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => pdfErstellen('teilen')}>
-              <Text style={styles.knopfWeiss}>{busy ? 'Moment …' : 'PDF erstellen und teilen'}</Text>
-            </Pressable>
-            <Pressable style={[styles.knopfGrau, busy && { opacity: 0.5 }]} disabled={busy} onPress={() => pdfErstellen('drucken')}>
-              <Text style={styles.knopfGrauText}>Drucken</Text>
+            <Pressable style={[styles.knopfGruen, busy && { opacity: 0.5 }]} disabled={busy} onPress={pdfErstellen}>
+              <Text style={styles.knopfWeiss}>{busy ? 'Moment …' : 'PDF erstellen (teilen / drucken)'}</Text>
             </Pressable>
             <Pressable style={styles.knopfLink} onPress={leeren}>
               <Text style={styles.linkText}>Neue Meldung (alles leeren)</Text>
@@ -252,8 +268,10 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
   mehrzeilig: { minHeight: 110 },
+  fotoPlatz: { marginBottom: 10, padding: 12, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#e5e7eb' },
+  fotoTitel: { fontSize: 16, fontWeight: '700', color: '#78350f', marginBottom: 8 },
   foto: { width: '100%', height: 260, backgroundColor: '#e5e7eb', borderRadius: 12, marginBottom: 8 },
-  knopfGelb: { backgroundColor: '#fde68a', borderRadius: 14, paddingVertical: 16, alignItems: 'center', marginBottom: 14 },
+  knopfGelb: { backgroundColor: '#fde68a', borderRadius: 14, paddingVertical: 16, paddingHorizontal: 4, alignItems: 'center' },
   knopfText: { fontSize: 17, fontWeight: '700', color: '#78350f' },
   knopfGruen: { backgroundColor: '#15803d', borderRadius: 14, paddingVertical: 18, alignItems: 'center', marginTop: 6, marginBottom: 12 },
   knopfWeiss: { fontSize: 19, fontWeight: '800', color: '#fff' },
