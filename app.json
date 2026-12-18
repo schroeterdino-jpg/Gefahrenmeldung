@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Gefahrenmeldung",
+    "slug": "gefahrenmeldung",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F59E0B",
+        "foregroundImage": "./assets/icon-vorne.png"
+      },
+      "package": "com.schroeterdino.gefahrenmeldung",
+      "versionCode": 1
+    },
+    "plugins": [
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Die App braucht die Kamera, damit du ein Foto von der Gefahr machen kannst.",
+          "photosPermission": "Die App braucht Zugriff auf deine Fotos, damit du ein Bild zur Meldung auswählen kannst."
+        }
+      ]
+    ],
+    "platforms": ["android"]
+  }
+}
