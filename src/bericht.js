@@ -87,7 +87,7 @@ function pdfHtml(m) {
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html { background: #2faa47; }
-  body { margin: 0; min-height: 1123px; background: #2faa47; font-family: Arial, Helvetica, sans-serif; color: #111; }
+  body { margin: 0; background: #2faa47; overflow: hidden; font-family: Arial, Helvetica, sans-serif; color: #111; }
   .seite { background: #2faa47; padding: 14px 16px 16px 16px; }
   .kopf { position: relative; text-align: center; height: 62px; }
   .kopf h1 { margin: 0; padding-top: 6px; font-size: 38px; color: #fff; font-weight: bold; }
@@ -102,7 +102,7 @@ function pdfHtml(m) {
   .mitte { text-align: center; }
   .fotos { border: none; margin: 0; }
   .fotos td { border: none; padding: 0; background: #000; text-align: center; vertical-align: middle; }
-  .fotos img { width: 100%; height: 250px; object-fit: cover; display: block; }
+  .fotos img { width: 100%; height: 220px; object-fit: cover; display: block; }
   .zwei { width: 100%; table-layout: fixed; margin-top: 0; }
   .zwei > tbody > tr > td { border: none; padding: 0; background: transparent; vertical-align: top; }
   .kopfzelle { background: #14308f; color: #fff; text-align: center; font-weight: bold; font-size: 19px; padding: 8px 4px; line-height: 1.2; }
@@ -137,7 +137,21 @@ ${fotoBlock(m.fotos)}
   </td>
 </tr></table>
 <table class="unten"><tr><td class="l">Genehmigt von</td><td>${zelle(m.genehmigt)}</td></tr></table>
-</div></body></html>`;
+</div>
+<script>
+(function () {
+  try {
+    var s = document.querySelector('.seite');
+    var W = window.innerWidth || 794;
+    var H = Math.floor(W * 1.4142) - 2;
+    s.style.minHeight = H + 'px';
+    var h = s.scrollHeight;
+    if (h > H) { s.style.zoom = String(H / h); }
+    document.body.style.height = H + 'px';
+    document.documentElement.style.height = H + 'px';
+  } catch (e) {}
+})();
+</script></body></html>`;
 }
 
 // Dateiname nur aus erlaubten Zeichen, z. B. "Gefahrenmeldung_18.12.2026"
