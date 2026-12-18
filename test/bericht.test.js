@@ -1,29 +1,53 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { datumText, uhrzeitText, fehlendeFelder, pdfHtml, dateiname } = require('../src/bericht');
+const { datumText, leereMeldung, fehlendeFelder, pdfHtml, dateiname } = require('../src/bericht');
 
-test('Datum und Uhrzeit sind zweistellig', () => {
-  const d = new Date(2026, 0, 5, 7, 4);
-  assert.strictEqual(datumText(d), '05.01.2026');
-  assert.strictEqual(uhrzeitText(d), '07:04');
+test('Datum ist zweistellig und deutsch', () => {
+  assert.strictEqual(datumText(new Date(2026, 0, 5, 7, 4)), '05.01.2026');
+});
+
+test('neue Meldung hat die Vorgaben der Vorlage', () => {
+  const m = leereMeldung(new Date(2026, 11, 17));
+  assert.strictEqual(m.datum, '17.12.2026');
+  assert.strictEqual(m.organisation, 'Supply Chain');
+  assert.strictEqual(m.risiko, 'Gefahr melden');
+  assert.strictEqual(m.klasse, 'Sicherheit');
+  assert.strictEqual(m.warum.length, 5);
+  assert.strictEqual(m.aktionen.length, 5);
 });
 
 test('fehlende Pflichtfelder werden genannt', () => {
-  assert.deepStrictEqual(fehlendeFelder({}).length, 3);
-  assert.deepStrictEqual(fehlendeFelder({ ort: 'Halle 2', gefahr: '  ', folgen: 'Sturz' }), ['Was ist die Gefahr?']);
-  assert.deepStrictEqual(fehlendeFelder({ ort: 'a', gefahr: 'b', folgen: 'c' }), []);
+  assert.strictEqual(fehlendeFelder({}).length, 2);
+  assert.deepStrictEqual(fehlendeFelder({ ort: 'Halle', beschreibung: '  ' }), ['Beschreibung der Gefährdung']);
+  assert.deepStrictEqual(fehlendeFelder({ ort: 'a', beschreibung: 'b' }), []);
 });
 
-test('PDF-Text schützt vor HTML und zeigt Zeilenumbrüche', () => {
-  const h = pdfHtml({ ort: '<b>Halle</b>', gefahr: 'Zeile1\nZeile2', folgen: 'x' });
-  assert.ok(h.includes('&lt;b&gt;Halle&lt;/b&gt;'));
-  assert.ok(h.includes('Zeile1<br>Zeile2'));
+test('PDF hat alle Überschriften der Vorlage', () => {
+  const h = pdfHtml(leereMeldung(new Date(2026, 11, 17)));
+  for (const t of ['Gefährdungsbericht', 'Version 8.00', 'Beschreibung der Gefährdung', 'Kurzfristige Maßnahmen', 'Ursache (5Whys)', 'Korrektive und vorbeugende Maßnahme', 'Aktion', 'Wer', 'Bis wann', 'Genehmigt von']) {
+    assert.ok(h.includes(t), t);
+  }
+  assert.strictEqual((h.match(/Warum\?/g) || []).length, 5);
   assert.ok(!h.includes('<img'));
 });
 
-test('Foto kommt ins PDF, wenn vorhanden', () => {
-  const h = pdfHtml({ fotoUri: 'data:image/jpeg;base64,AAAA' });
-  assert.ok(h.includes('<img src="data:image/jpeg;base64,AAAA"'));
+test('PDF schützt vor HTML und zeigt Zeilenumbrüche', () => {
+  const m = leereMeldung(new Date());
+  m.ort = '<b>Halle</b>';
+  m.beschreibung = 'Zeile1\nZeile2';
+  m.aktionen[0] = { aktion: 'Palette <weg>', wer: 'MA', bis: '20.12.2026' };
+  const h = pdfHtml(m);
+  assert.ok(h.includes('&lt;b&gt;Halle&lt;/b&gt;'));
+  assert.ok(h.includes('Zeile1<br>Zeile2'));
+  assert.ok(h.includes('Palette &lt;weg&gt;'));
+});
+
+test('Fotos kommen ins PDF, höchstens zwei', () => {
+  const m = leereMeldung(new Date());
+  m.fotos = ['data:image/jpeg;base64,AAAA', 'data:image/jpeg;base64,BBBB', 'data:image/jpeg;base64,CCCC'];
+  const h = pdfHtml(m);
+  assert.strictEqual((h.match(/<img /g) || []).length, 2);
+  assert.ok(!h.includes('CCCC'));
 });
 
 test('Dateiname enthält nur erlaubte Zeichen', () => {
