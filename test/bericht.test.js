@@ -54,3 +54,9 @@ test('Dateiname enthält nur erlaubte Zeichen', () => {
   assert.strictEqual(dateiname({ datum: '18.12.2026' }), 'Gefahrenmeldung_18.12.2026');
   assert.strictEqual(dateiname({}), 'Gefahrenmeldung');
 });
+
+test('PDF passt sich selbst auf eine Seite an', () => {
+  const h = pdfHtml(leereMeldung(new Date()));
+  assert.ok(h.includes('s.style.zoom'));
+  assert.ok(h.includes('window.innerWidth'));
+});

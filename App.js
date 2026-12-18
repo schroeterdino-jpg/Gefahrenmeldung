@@ -93,9 +93,9 @@ export default function App() {
     setBusy(true);
     try {
       if (aktion === 'drucken') {
-        await Print.printAsync({ html: pdfHtml(m), width: 794, height: 1123 });
+        await Print.printAsync({ html: pdfHtml(m), width: 595, height: 842 });
       } else {
-        const { uri } = await Print.printToFileAsync({ html: pdfHtml(m), width: 794, height: 1123 });
+        const { uri } = await Print.printToFileAsync({ html: pdfHtml(m), width: 595, height: 842 });
         if (!(await Sharing.isAvailableAsync())) {
           Alert.alert('Teilen geht nicht', 'Auf diesem Handy kann nichts geteilt werden.');
         } else {
